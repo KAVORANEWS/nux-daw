@@ -1,0 +1,10 @@
+build/
+out/
+dist/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+CMakeUserPresets.json
+*.nux.bak
