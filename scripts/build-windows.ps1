@@ -18,7 +18,8 @@ Set-Location $root
 
 if ($Clean -and (Test-Path build)) { Remove-Item -Recurse -Force build }
 
-$cmakeArgs = @("-B", "build", "-S", ".", "-G", "Visual Studio 17 2022", "-A", "x64")
+# no -G: CMake picks the newest Visual Studio / Build Tools it finds
+$cmakeArgs = @("-B", "build", "-S", ".", "-A", "x64")
 if ($JuceDir -ne "") { $cmakeArgs += "-DNUX_JUCE_DIR=$JuceDir" }
 
 cmake @cmakeArgs
