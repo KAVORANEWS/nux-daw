@@ -1,6 +1,8 @@
 build/
 out/
 dist/
+juce-src/
+_deps_cache/
 .vs/
 .vscode/
 .idea/
@@ -8,3 +10,5 @@ dist/
 *.suo
 CMakeUserPresets.json
 *.nux.bak
+self-test-report.txt
+*.zip

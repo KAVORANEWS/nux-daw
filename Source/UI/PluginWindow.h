@@ -9,12 +9,12 @@ namespace nux
     class PluginWindow : public juce::DocumentWindow
     {
     public:
-        PluginWindow (Track& t, std::function<void()> closeFn)
-            : juce::DocumentWindow (t.name + " - " + t.getPlugin()->getName(), colours::panel,
+        PluginWindow (Track& t, Track::PluginSlot slot, std::function<void()> closeFn)
+            : juce::DocumentWindow (t.name + " - " + t.getPlugin (slot)->getName(), colours::panel,
                                     juce::DocumentWindow::closeButton),
               onClose (std::move (closeFn))
         {
-            auto* p = t.getPlugin();
+            auto* p = t.getPlugin (slot);
             juce::AudioProcessorEditor* editor = p->hasEditor() ? p->createEditorIfNeeded() : nullptr;
 
             if (editor == nullptr)
@@ -37,38 +37,46 @@ namespace nux
         std::function<void()> onClose;
     };
 
-    /** Keeps track of open plugin windows (one per track). */
+    /** Keeps track of open plugin windows (supports separate VST3i + VST3 FX windows per track). */
     class PluginWindowManager
     {
     public:
+        using Key = std::pair<Track*, Track::PluginSlot>;
+
         static PluginWindowManager& get()
         {
             static PluginWindowManager instance;
             return instance;
         }
 
-        void open (Track& t)
+        void open (Track& t, Track::PluginSlot slot)
         {
-            if (t.getPlugin() == nullptr)
+            if (t.getPlugin (slot) == nullptr)
                 return;
 
-            auto it = windows.find (&t);
+            const Key key { &t, slot };
+            auto it = windows.find (key);
             if (it != windows.end())
             {
                 it->second->toFront (true);
                 return;
             }
 
-            Track* key = &t;
-            windows[key] = std::make_unique<PluginWindow> (t, [key]
+            windows[key] = std::make_unique<PluginWindow> (t, slot, [key]
             {
-                juce::MessageManager::callAsync ([key] { PluginWindowManager::get().close (key); });
+                juce::MessageManager::callAsync ([key] { PluginWindowManager::get().close (key.first, key.second); });
             });
         }
 
-        void close (Track* t)
+        void close (Track* t, Track::PluginSlot slot)
         {
-            windows.erase (t);
+            windows.erase ({ t, slot });
+        }
+
+        void closeForTrack (Track* t)
+        {
+            windows.erase ({ t, Track::PluginSlot::instrument });
+            windows.erase ({ t, Track::PluginSlot::effect });
         }
 
         void closeAll()
@@ -77,6 +85,6 @@ namespace nux
         }
 
     private:
-        std::map<Track*, std::unique_ptr<PluginWindow>> windows;
+        std::map<Key, std::unique_ptr<PluginWindow>> windows;
     };
 }

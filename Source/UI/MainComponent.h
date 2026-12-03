@@ -4,15 +4,17 @@
 #include "ArrangementView.h"
 #include "MixerView.h"
 #include "PianoRoll.h"
+#include "StepSequencerView.h"
+#include "SynthEditorView.h"
 #include "TransportBar.h"
 
 namespace nux
 {
-    /** Draggable bar between the arrangement and the bottom panel. */
+    /** Draggable splitter bar between the arrangement timeline and the bottom studio dock. */
     class Splitter : public juce::Component
     {
     public:
-        std::function<void (int)> onDragToY;     // y in parent coordinates
+        std::function<void (int)> onDragToY;
 
         Splitter() { setMouseCursor (juce::MouseCursor::UpDownResizeCursor); }
 
@@ -31,32 +33,35 @@ namespace nux
         }
     };
 
-    /** On-screen / computer-keyboard piano that plays the selected synth track. */
+    /** On-screen / QWERTY computer-keyboard piano + studio shortcut cheat-sheet. */
     class KeyboardPanel : public juce::Component
     {
     public:
         explicit KeyboardPanel (juce::MidiKeyboardState& state)
             : keyboard (state, juce::MidiKeyboardComponent::horizontalKeyboard)
         {
-            keyboard.setKeyWidth (38.0f);
+            keyboard.setKeyWidth (36.0f);
             keyboard.setLowestVisibleKey (36);
             keyboard.setOctaveForMiddleC (3);
-            keyboard.setVelocity (0.8f, true);
+            keyboard.setVelocity (0.82f, true);
             addAndMakeVisible (keyboard);
 
-            hint.setText ("Select a synth track, then play with the mouse, a MIDI keyboard, or your computer keyboard "
-                          "(A W S E D F T G Y H U J K ...  -  Z / X change octave).  Arm the track and press Record to capture notes.",
+            hint.setText ("Play the selected Synth / 808 Drum track with your mouse, hardware MIDI controller, or computer keyboard "
+                          "(A W S E D F T G Y H U J K ...  •  Z / X shift octave).\n"
+                          "Shortcuts:  Space = Play/Stop  •  R = Record  •  Ctrl+Z / Ctrl+Y = Undo/Redo  •  S = Split  •  Ctrl+D = Duplicate  •  "
+                          "Q = Quantize  •  F1..F5 = Switch Dock Tabs",
                           juce::dontSendNotification);
             hint.setColour (juce::Label::textColourId, colours::textDim);
-            hint.setFont (uiFont (12.0f));
+            hint.setFont (uiFont (11.5f));
             addAndMakeVisible (hint);
         }
 
         void resized() override
         {
-            auto r = getLocalBounds().reduced (10, 8);
-            hint.setBounds (r.removeFromTop (34));
-            keyboard.setBounds (r.removeFromTop (juce::jmin (r.getHeight(), 170)));
+            auto r = getLocalBounds().reduced (10, 6);
+            hint.setBounds (r.removeFromTop (36));
+            r.removeFromTop (4);
+            keyboard.setBounds (r.removeFromTop (juce::jmin (r.getHeight(), 165)));
         }
 
     private:
@@ -69,13 +74,19 @@ namespace nux
                           private juce::ChangeListener
     {
     public:
-        MainComponent();
+        explicit MainComponent (bool openHardwareAudio = true);
         ~MainComponent() override;
 
         void paint (juce::Graphics& g) override;
         void resized() override;
         bool keyPressed (const juce::KeyPress& key) override;
         void mouseDown (const juce::MouseEvent& e) override;
+
+        void selectDockTab (int index);
+        bool loadProjectFromPath (const juce::File& file);
+        AudioEngine& getEngine() { return engine; }
+        ArrangementView& getArrangement() { return arrangement; }
+        PianoRoll& getPianoRoll() { return pianoRoll; }
 
         // MenuBarModel
         juce::StringArray getMenuBarNames() override;
@@ -85,9 +96,17 @@ namespace nux
     private:
         enum MenuId
         {
-            fileNew = 1, fileOpen, fileSave, fileSaveAs, fileImport, fileExport, fileQuit,
-            editAddAudio, editAddSynth, editDeleteTrack, editDeleteClip, editDuplicate, editSplit,
-            transportPlay, transportRecord, transportRewind, transportLoop, transportClick,
+            fileNewEmpty = 1, fileLoadDemo, fileOpen, fileSave, fileSaveAs,
+            fileImport, fileExportWav24, fileExportFlac, fileExportOgg, fileExportLoop, fileExportStems, fileQuit,
+
+            editUndo, editRedo,
+            editAddAudio, editAddSynth, editAddDrums, editDeleteTrack,
+            editDeleteClip, editDuplicate, editSplit, editMuteClip, editQuantize, editAddMarker,
+
+            transportPlay, transportRecord, transportRewind, transportLoop, transportClick, transportCountIn, transportPanic,
+
+            viewTabMixer, viewTabSynth, viewTabSteps, viewTabPiano, viewTabKeys,
+
             optionsAudio, optionsPlugins,
             helpAbout
         };
@@ -95,12 +114,14 @@ namespace nux
         void changeListenerCallback (juce::ChangeBroadcaster*) override;
         void perform (int menuId);
 
-        void newProjectWithDemo();
+        void newEmptyProject();
+        void loadDemoSong();
         void confirmDiscard (std::function<void()> then);
         void openProject();
         void saveProject (bool forceDialog);
         void importAudio (Track* target, double beat);
-        void exportWav();
+        void exportMixdown (AudioEngine::ExportFormat fmt, bool loopOnly);
+        void exportTrackStems();
         void showAudioSettings();
         void showPluginManager();
         void showError (const juce::String& title, const juce::String& message);
@@ -109,15 +130,17 @@ namespace nux
         AudioEngine engine;
 
         juce::MenuBarComponent menuBar;
-        TransportBar transport;
-        ArrangementView arrangement;
-        Splitter splitter;
-        MixerView mixer;
-        PianoRoll pianoRoll;
-        KeyboardPanel keyboardPanel;
-        juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
+        TransportBar           transport;
+        ArrangementView        arrangement;
+        Splitter               splitter;
+        MixerView              mixer;
+        SynthEditorView        synthEditor;
+        StepSequencerView      stepSequencer;
+        PianoRoll              pianoRoll;
+        KeyboardPanel          keyboardPanel;
+        juce::TabbedComponent  tabs { juce::TabbedButtonBar::TabsAtTop };
 
-        int bottomHeight = 340;
+        int bottomHeight = 310;
         std::unique_ptr<juce::FileChooser> chooser;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)

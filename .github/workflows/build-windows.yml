@@ -1,4 +1,4 @@
-name: Build nux (Windows)
+name: Build nux (Windows x64)
 
 on:
   push:
@@ -7,32 +7,67 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Configure
-        run: cmake -B build -S . -A x64
+      - name: Cache JUCE 8.0.6 source
+        id: juce-cache
+        uses: actions/cache@v4
+        with:
+          path: juce-src
+          key: juce-source-8.0.6
 
-      - name: Build (Release)
+      - name: Clone JUCE 8.0.6 (on cache miss)
+        if: steps.juce-cache.outputs.cache-hit != 'true'
+        run: git clone --depth 1 --branch 8.0.6 https://github.com/juce-framework/JUCE.git juce-src
+
+      - name: Configure CMake (MSVC x64)
+        run: cmake -B build -S . -A x64 -DNUX_JUCE_DIR="${{ github.workspace }}/juce-src"
+
+      - name: Build Release
         run: cmake --build build --config Release --parallel
 
-      - name: Package
+      - name: Run Automated Studio Self-Test Suite
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item build/nux_artefacts/Release/nux.exe dist/
-          Compress-Archive -Path dist/nux.exe -DestinationPath nux-windows-x64.zip
+          $exe = Join-Path $PWD "build\nux_artefacts\Release\nux.exe"
+          $report = Join-Path $PWD "self-test-report.txt"
+          $proc = Start-Process -FilePath $exe -ArgumentList @("--self-test", "--self-test-report", $report) -Wait -PassThru
+          if (Test-Path $report) {
+            Get-Content $report
+          } else {
+            Write-Error "Self-test report was not produced!"
+            exit 1
+          }
+          if ($proc.ExitCode -ne 0) {
+            Write-Error "nux --self-test failed with exit code $($proc.ExitCode)"
+            exit $proc.ExitCode
+          }
 
-      - uses: actions/upload-artifact@v4
+      - name: Package Portable Windows Distribution
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist\nux-windows-x64 | Out-Null
+          Copy-Item build\nux_artefacts\Release\nux.exe dist\nux-windows-x64\
+          Copy-Item README.md dist\nux-windows-x64\
+          Compress-Archive -Path dist\nux-windows-x64\* -DestinationPath nux-windows-x64.zip -Force
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
         with:
           name: nux-windows-x64
           path: nux-windows-x64.zip
 
-      - name: Publish release (tags only)
+      - name: Publish GitHub Release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: nux-windows-x64.zip
+          generate_release_notes: true

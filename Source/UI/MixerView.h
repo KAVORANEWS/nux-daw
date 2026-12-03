@@ -5,7 +5,7 @@
 
 namespace nux
 {
-    /** Channel strips for every track plus the master channel. */
+    /** Studio channel strips for every track plus the master limiter bus. */
     class MixerView : public juce::Component, private juce::ChangeListener
     {
     public:
@@ -15,9 +15,10 @@ namespace nux
         void paint (juce::Graphics& g) override;
         void resized() override;
 
-        std::function<void()> onOpenPluginManager;
+        std::function<void()>       onOpenPluginManager;
+        std::function<void(Track*)> onSelectTrack;
 
-        static constexpr int stripWidth = 124;
+        static constexpr int stripWidth = 138;
 
     private:
         class Strip;

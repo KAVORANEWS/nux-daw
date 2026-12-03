@@ -1,11 +1,15 @@
 <#
-  nux - one-shot Windows setup
-  Installs every tool needed to build the nux DAW (JUCE + C++) and to work with GitHub.
+  nux v1.0 - One-shot Windows Developer Setup
+  Installs every tool needed to build the nux DAW (C++17 + JUCE 8) and work with GitHub.
 
-  Run in PowerShell (as a normal user - winget will ask for admin rights when needed):
+  Run in PowerShell:
       Set-ExecutionPolicy -Scope Process Bypass
       .\scripts\setup-windows.ps1
+      .\scripts\setup-windows.ps1 -PreFetchJuce
 #>
+param(
+    [switch]$PreFetchJuce
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -23,22 +27,38 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
     throw "winget was not found. Install 'App Installer' from the Microsoft Store and run this script again."
 }
 
-# Source control + GitHub
-Install-IfMissing "Git.Git"        "Git"
-Install-IfMissing "GitHub.cli"     "GitHub CLI (gh)"
+# 1. Source control + GitHub CLI
+Install-IfMissing "Git.Git"    "Git"
+Install-IfMissing "GitHub.cli" "GitHub CLI (gh)"
 
-# Build chain
-Install-IfMissing "Kitware.CMake"  "CMake"
-Install-IfMissing "Ninja-build.Ninja" "Ninja (optional fast builds)"
-Install-IfMissing "Microsoft.VisualStudio.2022.BuildTools" "Visual Studio 2022 Build Tools (C++ compiler + Windows SDK)" @(
+# 2. C++17 & CMake build chain
+Install-IfMissing "Kitware.CMake"     "CMake"
+Install-IfMissing "Ninja-build.Ninja" "Ninja (fast parallel build backend)"
+Install-IfMissing "Microsoft.VisualStudio.2022.BuildTools" "Visual Studio 2022 Build Tools (MSVC C++ + Windows 11 SDK)" @(
     "--override",
     "--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.Windows11SDK.22621 --includeRecommended"
 )
 
-# Nice to have
+# 3. Code editor
 Install-IfMissing "Microsoft.VisualStudioCode" "Visual Studio Code"
 
+# Refresh PATH in current session so tools work immediately
+$machinePath = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
+$userPath    = [System.Environment]::GetEnvironmentVariable("Path", "User")
+$env:Path    = "$machinePath;$userPath"
+
+if ($PreFetchJuce) {
+    $root = Split-Path -Parent $PSScriptRoot
+    $juceCache = Join-Path $root "_deps_cache\JUCE"
+    if (-not (Test-Path $juceCache)) {
+        Write-Host "==> Pre-fetching JUCE 8.0.6 into $juceCache" -ForegroundColor Cyan
+        git clone --depth 1 --branch 8.0.6 https://github.com/juce-framework/JUCE.git $juceCache
+    }
+}
+
 Write-Host ""
-Write-Host "Setup finished. Close and re-open PowerShell so the new PATH entries are picked up, then run:" -ForegroundColor Green
-Write-Host "    gh auth login          # sign in to GitHub (browser based)"
-Write-Host "    .\scripts\build-windows.ps1"
+Write-Host "Setup complete!" -ForegroundColor Green
+Write-Host "Next steps:" -ForegroundColor Yellow
+Write-Host "  1. gh auth login                        # Sign in to GitHub"
+Write-Host "  2. .\scripts\build-windows.ps1 -Test    # Build nux.exe & run the 17-point self-test"
+Write-Host "  3. .\scripts\build-windows.ps1 -Run     # Launch nux Studio DAW"
